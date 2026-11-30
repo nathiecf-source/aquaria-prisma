@@ -280,6 +280,19 @@ async function requireFeatureAccess(req: any, res: any, featureKey: string): Pro
   return false;
 }
 
+// Dedup de gerações em voo no backend: requests simultâneos para o mesmo
+// (userId, readingId) compartilham a Promise da geração em andamento em vez de
+// disparar uma segunda chamada ao Gemini.
+const inflightReads = new Map<string, Promise<any>>();
+
+function dedupeRead<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inflightReads.get(key);
+  if (existing) return existing as Promise<T>;
+  const p = fn().finally(() => inflightReads.delete(key));
+  inflightReads.set(key, p);
+  return p;
+}
+
 // Cache genérico de leituras sob demanda (Caminhos, Casas por aba, Vetores, Lua, Dashas) — tabela "user_readings"
 async function getCachedReading(userId: string | undefined | null, readingId: string): Promise<any | null> {
   if (!userId) {
@@ -1673,16 +1686,23 @@ async function createApp(): Promise<express.Application> {
         return res.json({ reading: cached, cached: true });
       }
 
-      const readingText = await generatePlanetReading(profile, planetId);
-      let parsedReading: any;
-      try {
-        parsedReading = JSON.parse(readingText);
-      } catch (parseErr) {
-        console.error("[PLANET READING] Falha ao fazer parse do JSON:", parseErr, "\nTexto:", readingText.slice(0, 500));
-        throw new Error("Resposta do Gemini não é um JSON válido.");
-      }
-      await saveReading(userId, readingId, "planeta-tropical", parsedReading);
-      console.log(`[Timing] POST /api/generate-planet-reading ${planetId} → ${Date.now() - t0}ms cached:false`);
+      // userId nulo (anônimo): discrimina por birthData para não compartilhar
+      // leitura entre mapas diferentes acessados simultaneamente.
+      const dedupKey = `${userId || "anon"}:${readingId}` + (userId ? "" : `:${JSON.stringify(profile?.birthData || {})}`);
+      const wasInflight = inflightReads.has(dedupKey);
+      const parsedReading: any = await dedupeRead(dedupKey, async () => {
+        const readingText = await generatePlanetReading(profile, planetId);
+        let parsed: any;
+        try {
+          parsed = JSON.parse(readingText);
+        } catch (parseErr) {
+          console.error("[PLANET READING] Falha ao fazer parse do JSON:", parseErr, "\nTexto:", readingText.slice(0, 500));
+          throw new Error("Resposta do Gemini não é um JSON válido.");
+        }
+        await saveReading(userId, readingId, "planeta-tropical", parsed);
+        return parsed;
+      });
+      console.log(`[Timing] POST /api/generate-planet-reading ${planetId} → ${Date.now() - t0}ms cached:false dedup:${wasInflight}`);
       return res.json({ reading: parsedReading, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar leitura do ponto astrológico:", err);
@@ -1739,10 +1759,15 @@ async function createApp(): Promise<express.Application> {
         shadbala: profile?.vedic_balas?.shadbala?.[canonicalName],
       };
 
-      const readingText = await generateVedicStructural(input, gender);
-      const parsedReading = JSON.parse(readingText);
-      await saveReading(userId, readingId, "vedic-structural", parsedReading);
-      console.log(`[Timing] POST /api/generate-vedic-structural ${planetId} → ${Date.now() - t0}ms cached:false`);
+      const dedupKey = `${userId || "anon"}:${readingId}` + (userId ? "" : `:${JSON.stringify(profile?.birthData || {})}`);
+      const wasInflight = inflightReads.has(dedupKey);
+      const parsedReading: any = await dedupeRead(dedupKey, async () => {
+        const readingText = await generateVedicStructural(input, gender);
+        const parsed = JSON.parse(readingText);
+        await saveReading(userId, readingId, "vedic-structural", parsed);
+        return parsed;
+      });
+      console.log(`[Timing] POST /api/generate-vedic-structural ${planetId} → ${Date.now() - t0}ms cached:false dedup:${wasInflight}`);
       return res.json({ structuralText: parsedReading.structuralText, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar análise estrutural védica:", err);

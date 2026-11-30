@@ -11,6 +11,16 @@ export function takeInflight(key: string): Promise<any> | undefined {
   return inflight.get(key);
 }
 
+// Dedup genérico: chamadas simultâneas com a mesma chave compartilham a Promise
+// em voo em vez de disparar um segundo request. Não marca `done` — falha libera retry.
+export function dedupRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inflight.get(key);
+  if (existing) return existing as Promise<T>;
+  const p = fn().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
 interface HouseSectionPrefetchInput {
   houseId: string;
   section: "tropical" | "vedic" | "sintese";

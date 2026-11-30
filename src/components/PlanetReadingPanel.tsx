@@ -1,6 +1,7 @@
 import React from "react";
 import { Loader2, X, ChevronDown } from "lucide-react";
 import { getPlanetGlyphConfig, ASPECT_GLYPHS } from "../lib/planetGlyphs";
+import { dedupRequest } from "../lib/mandalaPrefetch";
 
 interface AspectReading {
   planet1: string;
@@ -229,16 +230,18 @@ const PlanetReadingPanel: React.FC<PlanetReadingPanelProps> = ({
     if (!config || config.isAngle || !vedicPlanetForCondition) return;
     setLoadingStructural(true);
     try {
-      const res = await fetch("/api/generate-vedic-structural", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile, planetId, userId }),
+      const data = await dedupRequest(`structural:${planetId}`, async () => {
+        const res = await fetch("/api/generate-vedic-structural", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile, planetId, userId }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body?.error || "Falha ao buscar análise estrutural.");
+        }
+        return res.json();
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || "Falha ao buscar análise estrutural.");
-      }
-      const data = await res.json();
       if (data.structuralText) {
         setStructuralSummary(data.structuralText);
       }
@@ -255,16 +258,18 @@ const PlanetReadingPanel: React.FC<PlanetReadingPanelProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/generate-planet-reading", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile, planetId, userId, subscriptionTier }),
+      const data = await dedupRequest(`planet:${planetId}`, async () => {
+        const res = await fetch("/api/generate-planet-reading", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile, planetId, userId, subscriptionTier }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body?.error || "Falha ao buscar a leitura do ponto astrológico.");
+        }
+        return res.json();
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || "Falha ao buscar a leitura do ponto astrológico.");
-      }
-      const data = await res.json();
       if (data.reading) {
         onCacheUpdate(planetId, data.reading);
       }
@@ -285,9 +290,10 @@ const PlanetReadingPanel: React.FC<PlanetReadingPanelProps> = ({
   }, [planetId]);
 
   React.useEffect(() => {
-    if (config && !config.isAngle && vedicPlanetForCondition) {
+    if (config && !config.isAngle && vedicPlanetForCondition && !structuralSummary) {
       fetchVedicStructural();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, vedicPlanetForCondition, fetchVedicStructural]);
 
   if (!config) return null;
