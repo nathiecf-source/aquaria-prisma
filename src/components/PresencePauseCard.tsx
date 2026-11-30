@@ -14,6 +14,8 @@ interface PresencePauseCardProps {
   synthesisContext: HouseSynthesisContext;
   userId?: string | null;
   profile?: any;
+  prefetchedQuestion?: string;
+  prefetchedMeditation?: string;
 }
 
 const AUDIO_URL = "/assets/audio/background-meditation.mp3";
@@ -64,7 +66,7 @@ function normalizeQuestionCase(value: string): string {
   return trimmed;
 }
 
-export function PresencePauseCard({ houseId, synthesisContext, userId, profile }: PresencePauseCardProps) {
+export function PresencePauseCard({ houseId, synthesisContext, userId, profile, prefetchedQuestion, prefetchedMeditation }: PresencePauseCardProps) {
   const houseNumber = getHouseNumber(houseId);
 
   // Extract sign and planets from the full profile for the meditation generator
@@ -83,14 +85,21 @@ export function PresencePauseCard({ houseId, synthesisContext, userId, profile }
   const [running, setRunning] = useState(false);
   const timerRef = useRef<number | null>(null);
 
-  const [question, setQuestion] = useState<string>("");
-  const [meditation, setMeditation] = useState<string>("");
-  const [loadingQuestion, setLoadingQuestion] = useState(true);
+  const [question, setQuestion] = useState<string>(prefetchedQuestion || "");
+  const [meditation, setMeditation] = useState<string>(prefetchedMeditation || "");
+  const [loadingQuestion, setLoadingQuestion] = useState(!(prefetchedQuestion || prefetchedMeditation));
 
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // Load presence question and written meditation
   useEffect(() => {
+    if (prefetchedQuestion || prefetchedMeditation) {
+      setQuestion(normalizeQuestionCase(prefetchedQuestion || ""));
+      setMeditation(prefetchedMeditation || "");
+      setLoadingQuestion(false);
+      return;
+    }
+
     let cancelled = false;
     setLoadingQuestion(true);
     setQuestion("");
@@ -133,7 +142,7 @@ export function PresencePauseCard({ houseId, synthesisContext, userId, profile }
     return () => {
       cancelled = true;
     };
-  }, [houseId, synthesisContext, userId, houseNumber, houseSign, housePlanets]);
+  }, [houseId, synthesisContext, userId, houseNumber, houseSign, housePlanets, prefetchedQuestion, prefetchedMeditation]);
 
   // Audio element
   useEffect(() => {

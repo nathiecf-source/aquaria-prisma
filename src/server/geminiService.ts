@@ -553,8 +553,17 @@ const isModelNotFound = (errorMessage: string): boolean => {
     errorMessage.includes("was not found") ||
     errorMessage.includes("is not supported") ||
     errorMessage.includes("Invalid model") ||
-    errorMessage.includes("Invalid value") ||
     errorMessage.includes("404")
+  );
+};
+
+// Erros de validação/schema (400) são determinísticos — retentar ou trocar de modelo
+// reproduziria a mesma falha. Aborta cedo sem retry nem fallback.
+const isValidationError = (error: any, errorMessage: string): boolean => {
+  return (
+    error?.status === 400 ||
+    errorMessage.includes("INVALID_ARGUMENT") ||
+    (errorMessage.includes("Invalid value") && !/model/i.test(errorMessage))
   );
 };
 
@@ -566,7 +575,7 @@ export async function callGeminiWithRetry(
     config?: any;
   },
   maxRetries = 3,
-  delayMs = 1500
+  delayMs = 500
 ): Promise<any> {
   // Fallback chain: requested model -> gemini-3.5-flash-lite -> gemini-3.6-flash -> gemini-3.5-flash
   const modelsToTry = Array.from(new Set([params.model, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash"]));
@@ -577,12 +586,17 @@ export async function callGeminiWithRetry(
     let attempt = 0;
 
     while (attempt < maxRetries) {
+      const attemptStart = Date.now();
       try {
         const response = await client.models.generateContent(callParams);
         return response;
       } catch (error: any) {
         attempt++;
         const errorMessage = error?.message || String(error);
+
+        if (isValidationError(error, errorMessage)) {
+          throw error;
+        }
 
         const isDepleted =
           errorMessage.includes("prepayment credits are depleted") ||
@@ -614,7 +628,7 @@ export async function callGeminiWithRetry(
 
         if (isUnavailable && attempt < maxRetries) {
           console.warn(
-            `[Gemini API] Modelo ${modelName} - falha ${attempt}/${maxRetries} (${errorMessage}). Retentando em ${delayMs}ms...`
+            `[Gemini API] Modelo ${modelName} - falha ${attempt}/${maxRetries} em ${Date.now() - attemptStart}ms (${errorMessage}). Retentando em ${Math.round(delayMs)}ms...`
           );
           await new Promise((resolve) => setTimeout(resolve, delayMs));
           delayMs *= 2.5;

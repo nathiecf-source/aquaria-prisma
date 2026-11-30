@@ -1507,24 +1507,29 @@ async function createApp(): Promise<express.Application> {
 
   // API Route: Generate Caminho Reading (sob demanda, com cache em user_readings)
   app.post("/api/generate-caminho-reading", async (req, res) => {
+    const t0 = Date.now();
     try {
       const { profile, caminhoId, userId } = req.body;
       if (!profile || !caminhoId) {
         return res.status(400).json({ error: "Perfil astrológico e caminhoId são obrigatórios." });
       }
 
-      if (caminhoId !== "eixo-asc" && !(await requireFeatureAccess(req, res, String(caminhoId)))) {
-        return;
-      }
+      const needsGate = caminhoId !== "eixo-asc";
+      const [accessOk, cached] = await Promise.all([
+        needsGate ? requireFeatureAccess(req, res, String(caminhoId)) : Promise.resolve(true),
+        getCachedReading(userId, caminhoId),
+      ]);
+      if (!accessOk) return;
 
-      const cached = await getCachedReading(userId, caminhoId);
       if (cached) {
+        console.log(`[Timing] POST /api/generate-caminho-reading → ${Date.now() - t0}ms cached:true`);
         return res.json({ reading: cached, cached: true });
       }
 
       const readingText = await generateCaminhoReading(profile, caminhoId);
       const parsedReading = JSON.parse(readingText);
       await saveReading(userId, caminhoId, "caminho", parsedReading);
+      console.log(`[Timing] POST /api/generate-caminho-reading → ${Date.now() - t0}ms cached:false`);
       return res.json({ reading: parsedReading, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar leitura do caminho:", err);
@@ -1604,6 +1609,7 @@ async function createApp(): Promise<express.Application> {
 
   // API Route: Generate House Reading (por aba/seção, com cache em user_readings)
   app.post("/api/generate-house-reading", async (req, res) => {
+    const t0 = Date.now();
     try {
       const { profile, houseId, userId } = req.body;
       const section: HouseReadingSection = (req.body.section === "vedic" || req.body.section === "sintese") ? req.body.section : "tropical";
@@ -1616,19 +1622,23 @@ async function createApp(): Promise<express.Application> {
       const featureKey = houseNumber && houseNumber >= 1 && houseNumber <= 12 ? `casa_${houseNumber}` : null;
       const isAngularHouse = houseNumber ? [1, 4, 7, 10].includes(houseNumber) : false;
 
-      if (featureKey && !isAngularHouse && !(await requireFeatureAccess(req, res, featureKey))) {
-        return;
-      }
-
+      const needsGate = !!(featureKey && !isAngularHouse);
       const readingId = `${houseId}-${section}`;
-      const cached = await getCachedReading(userId, readingId);
+      const [accessOk, cached] = await Promise.all([
+        needsGate ? requireFeatureAccess(req, res, featureKey!) : Promise.resolve(true),
+        getCachedReading(userId, readingId),
+      ]);
+      if (!accessOk) return;
+
       if (cached) {
+        console.log(`[Timing] POST /api/generate-house-reading ${houseId}/${section} → ${Date.now() - t0}ms cached:true`);
         return res.json({ reading: cached, section, cached: true });
       }
 
       const readingText = await generateHouseReading(profile, houseId, section);
       const parsedReading = JSON.parse(readingText);
       await saveReading(userId, readingId, `casa-${section}`, parsedReading);
+      console.log(`[Timing] POST /api/generate-house-reading ${houseId}/${section} → ${Date.now() - t0}ms cached:false`);
       return res.json({ reading: parsedReading, section, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar leitura da casa astrológica:", err);
@@ -1641,6 +1651,7 @@ async function createApp(): Promise<express.Application> {
 
   // API Route: Generate Planet Reading (Régua de Glifos Astrológicos, com cache em user_readings)
   app.post("/api/generate-planet-reading", async (req, res) => {
+    const t0 = Date.now();
     try {
       const { profile, planetId, userId, subscriptionTier } = req.body;
       if (!profile || !planetId) {
@@ -1658,6 +1669,7 @@ async function createApp(): Promise<express.Application> {
       const readingId = `planeta-v4-${planetId}-tropical`;
       const cached = await getCachedReading(userId, readingId);
       if (cached) {
+        console.log(`[Timing] POST /api/generate-planet-reading ${planetId} → ${Date.now() - t0}ms cached:true`);
         return res.json({ reading: cached, cached: true });
       }
 
@@ -1670,6 +1682,7 @@ async function createApp(): Promise<express.Application> {
         throw new Error("Resposta do Gemini não é um JSON válido.");
       }
       await saveReading(userId, readingId, "planeta-tropical", parsedReading);
+      console.log(`[Timing] POST /api/generate-planet-reading ${planetId} → ${Date.now() - t0}ms cached:false`);
       return res.json({ reading: parsedReading, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar leitura do ponto astrológico:", err);
@@ -1682,6 +1695,7 @@ async function createApp(): Promise<express.Application> {
 
   // API Route: Generate Vedic Structural Analysis (para Dinâmica Estrutural das Engrenagens Celestes)
   app.post("/api/generate-vedic-structural", async (req, res) => {
+    const t0 = Date.now();
     try {
       const { profile, planetId, userId } = req.body;
       if (!profile || !planetId) {
@@ -1702,6 +1716,7 @@ async function createApp(): Promise<express.Application> {
       const readingId = `vedic-structural-v3-${planetId}`;
       const cached = await getCachedReading(userId, readingId);
       if (cached) {
+        console.log(`[Timing] POST /api/generate-vedic-structural ${planetId} → ${Date.now() - t0}ms cached:true`);
         return res.json({ structuralText: cached.structuralText, cached: true });
       }
 
@@ -1727,6 +1742,7 @@ async function createApp(): Promise<express.Application> {
       const readingText = await generateVedicStructural(input, gender);
       const parsedReading = JSON.parse(readingText);
       await saveReading(userId, readingId, "vedic-structural", parsedReading);
+      console.log(`[Timing] POST /api/generate-vedic-structural ${planetId} → ${Date.now() - t0}ms cached:false`);
       return res.json({ structuralText: parsedReading.structuralText, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar análise estrutural védica:", err);
@@ -2871,6 +2887,7 @@ async function createApp(): Promise<express.Application> {
 
   // POST /api/house-presence-question — gera ou recupera a pergunta de presença e meditação de uma Casa
   app.post("/api/house-presence-question", async (req, res) => {
+    const t0 = Date.now();
     try {
       const { userId, houseId, synthesisContext, houseNumber, houseSign, housePlanets } = req.body;
 
@@ -2886,10 +2903,12 @@ async function createApp(): Promise<express.Application> {
       let questionFromCache = false;
       let meditationFromCache = false;
 
-      // Tenta cache em user_readings
+      // Tenta cache em user_readings (paralelo)
       if (userId) {
-        const cachedQuestion = await getCachedReading(userId, questionCacheId);
-        const cachedMeditation = await getCachedReading(userId, meditationCacheId);
+        const [cachedQuestion, cachedMeditation] = await Promise.all([
+          getCachedReading(userId, questionCacheId),
+          getCachedReading(userId, meditationCacheId),
+        ]);
         if (cachedQuestion && typeof cachedQuestion === "string") {
           question = cachedQuestion;
           questionFromCache = true;
@@ -2900,20 +2919,23 @@ async function createApp(): Promise<express.Application> {
         }
       }
 
-      if (!question) {
-        question = await generateHousePresenceQuestion(synthesisContext);
-      }
-
-      if (!meditation) {
-        const number = typeof houseNumber === "number" ? houseNumber : (parseInt(String(houseId).replace(/\D/g, ""), 10) || 1);
-        meditation = await generateHouseMeditation(synthesisContext, number, houseSign, housePlanets);
-      }
+      // Gera o que faltar em paralelo — question e meditation são independentes
+      const number = typeof houseNumber === "number" ? houseNumber : (parseInt(String(houseId).replace(/\D/g, ""), 10) || 1);
+      const [generatedQuestion, generatedMeditation] = await Promise.all([
+        question ? Promise.resolve(question) : generateHousePresenceQuestion(synthesisContext),
+        meditation ? Promise.resolve(meditation) : generateHouseMeditation(synthesisContext, number, houseSign, housePlanets),
+      ]);
+      question = generatedQuestion;
+      meditation = generatedMeditation;
 
       if (userId) {
-        await saveReading(userId, questionCacheId, "casa-pausa-pergunta", question);
-        await saveReading(userId, meditationCacheId, "casa-pausa-meditacao", meditation);
+        await Promise.all([
+          saveReading(userId, questionCacheId, "casa-pausa-pergunta", question),
+          saveReading(userId, meditationCacheId, "casa-pausa-meditacao", meditation),
+        ]);
       }
 
+      console.log(`[Timing] POST /api/house-presence-question ${houseId} → ${Date.now() - t0}ms cached:${questionFromCache && meditationFromCache}`);
       return res.json({ question, meditation, cached: questionFromCache && meditationFromCache });
     } catch (err: any) {
       console.error("[HOUSE PRESENCE QUESTION] Erro:", err);
@@ -2923,6 +2945,7 @@ async function createApp(): Promise<express.Application> {
 
   // POST /api/house-mantra — gera ou recupera o mantra do Dom Manifestado de uma Casa
   app.post("/api/house-mantra", async (req, res) => {
+    const t0 = Date.now();
     try {
       const { userId, houseId, domText } = req.body;
 
@@ -2936,6 +2959,7 @@ async function createApp(): Promise<express.Application> {
       if (userId) {
         const cached = await getCachedReading(userId, cacheId);
         if (cached && typeof cached === "string") {
+          console.log(`[Timing] POST /api/house-mantra ${houseId} → ${Date.now() - t0}ms cached:true`);
           return res.json({ mantra: cached, cached: true });
         }
       }
@@ -2946,6 +2970,7 @@ async function createApp(): Promise<express.Application> {
         await saveReading(userId, cacheId, "casa-mantra", mantra);
       }
 
+      console.log(`[Timing] POST /api/house-mantra ${houseId} → ${Date.now() - t0}ms cached:false`);
       return res.json({ mantra, cached: false });
     } catch (err: any) {
       console.error("[HOUSE MANTRA] Erro:", err);

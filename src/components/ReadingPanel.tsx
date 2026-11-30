@@ -11,6 +11,7 @@ import { ShareInviteCard } from "./share/ShareInviteCard";
 import { StoryShareModal } from "./share/StoryShareModal";
 import { PdfUnlockModal } from "./share/PdfUnlockModal";
 import type { StoryData } from "./share/ShareableStoryCanvas";
+import { prefetchHouseSection, takeInflight } from "../lib/mandalaPrefetch";
 
 interface ReadingPanelProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ interface ReadingPanelProps {
   userGenderPreference?: "feminino" | "masculino" | "neutro_estrutural" | "neutro_direto";
   profile?: any;
   userProfile?: any;
+  aiReadings?: Record<string, Partial<ReadingData>>;
   onUpdateAiReading?: (id: string, reading: Partial<ReadingData>) => void;
 }
 
@@ -451,6 +453,7 @@ export default function ReadingPanel({
   userGenderPreference,
   profile,
   userProfile,
+  aiReadings,
   onUpdateAiReading
 }: ReadingPanelProps) {
   const [activeTab, setActiveTab] = React.useState<"tropical" | "vedic" | "sintese">("tropical");
@@ -461,6 +464,8 @@ export default function ReadingPanel({
   const [meditationLoading, setMeditationLoading] = React.useState(false);
   const [journalText, setJournalText] = React.useState("");
   const [houseMantra, setHouseMantra] = React.useState("");
+  const [presenceData, setPresenceData] = React.useState<{ question: string; meditation: string } | null>(null);
+  const presenceFiredRef = React.useRef<string | null>(null);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
@@ -520,39 +525,77 @@ export default function ReadingPanel({
     setMeditationLoading(false);
     setJournalText("");
     setHouseMantra("");
+    setPresenceData(null);
+    presenceFiredRef.current = null;
     setIsShareModalOpen(false);
     setIsPdfModalOpen(false);
   }, [data?.id]);
 
-  // Busca o mantra do Dom Manifestado quando a aba Síntese de uma Casa estiver aberta
+  // Síntese paralela: assim que o contexto da casa/síntese existir (sinteseRaw carregado
+  // ou base com dom), dispara presença + mantra em Promise.all — sem esperar a aba
+  // Síntese abrir ou o PresencePauseCard montar.
   React.useEffect(() => {
-    if (!data?.isHouseReading || activeTab !== "sintese" || !data?.id) {
-      setHouseMantra("");
-      return;
-    }
+    if (!data?.isHouseReading || !data?.id || !userId) return;
 
-    const domText = (data.sintese as any)?.dom || data.gift || "";
-    if (!domText || typeof domText !== "string") {
-      setHouseMantra("");
-      return;
-    }
+    const sinteseRaw = data.sintese as { texto?: string; dom?: string; tensao_evolucionaria?: string; integracao?: string; armadilha?: string } | undefined;
+    if (!sinteseRaw?.texto && !sinteseRaw?.dom) return;
+    if (presenceFiredRef.current === data.id) return;
+    presenceFiredRef.current = data.id;
 
+    const houseNumberMatch = data.id.match(/(\d+)/);
+    const houseNumber = houseNumberMatch ? parseInt(houseNumberMatch[1], 10) : 1;
+    const domText = sinteseRaw?.dom || data.gift || "";
+    const synthesisContext = {
+      texto: sinteseRaw?.texto || "",
+      tensao_evolucionaria: sinteseRaw?.tensao_evolucionaria || data.evolutionaryTension,
+      integracao: sinteseRaw?.integracao || data.integration,
+      armadilha: sinteseRaw?.armadilha || data.trap,
+      dom: domText,
+    };
+
+    const t0 = performance.now();
     let cancelled = false;
-    fetch("/api/house-mantra", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, houseId: data.id, domText })
-    })
-      .then(res => (res.ok ? res.json() : Promise.reject(new Error("HTTP " + res.status))))
-      .then(res => {
-        if (!cancelled && res?.mantra) setHouseMantra(res.mantra);
+
+    Promise.all([
+      fetch("/api/house-presence-question", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, houseId: data.id, synthesisContext, houseNumber }),
       })
-      .catch(err => {
-        console.warn("[ReadingPanel] Falha ao buscar mantra:", err);
+        .then(res => (res.ok ? res.json() : Promise.reject(new Error("HTTP " + res.status))))
+        .catch(err => {
+          console.warn("[ReadingPanel] Falha presença:", err);
+          return null;
+        }),
+      domText
+        ? fetch("/api/house-mantra", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId, houseId: data.id, domText }),
+          })
+            .then(res => (res.ok ? res.json() : Promise.reject(new Error("HTTP " + res.status))))
+            .catch(err => {
+              console.warn("[ReadingPanel] Falha mantra:", err);
+              return null;
+            })
+        : Promise.resolve(null),
+    ])
+      .then(([presence, mantra]) => {
+        const ms = Math.round(performance.now() - t0);
+        console.info(`[Timing] síntese-paralela ${data.id} → ${ms}ms`);
+        if (cancelled) return;
+        if (presence?.question || presence?.meditation) {
+          setPresenceData({
+            question: presence.question || "",
+            meditation: presence.meditation || "",
+          });
+        }
+        if (mantra?.mantra) setHouseMantra(mantra.mantra);
       });
 
     return () => { cancelled = true; };
-  }, [data?.id, data?.isHouseReading, activeTab, userId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.id, data?.isHouseReading, data?.sintese, data?.gift, userId]);
 
   // Busca sob demanda da aba de Casa atualmente selecionada (Dinâmica Psíquica / Védico / Síntese).
   // Cada aba só é gerada na Gemini quando o usuário efetivamente a abre, e o resultado é
@@ -569,17 +612,22 @@ export default function ReadingPanel({
 
     let cancelled = false;
     setIsTabLoading(true);
-    fetch("/api/generate-house-reading", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile, houseId: data.id, section: activeTab, userId })
-    })
-      .then(res => {
+    const t0 = performance.now();
+    const request = takeInflight(`house:${data.id}:${activeTab}`) ||
+      fetch("/api/generate-house-reading", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile, houseId: data.id, section: activeTab, userId })
+      }).then(res => {
         if (!res.ok) throw new Error("Falha ao buscar leitura da casa");
         return res.json();
-      })
+      });
+
+    request
       .then(result => {
-        if (cancelled) return;
+        if (cancelled || !result) return;
+        const ms = Math.round(performance.now() - t0);
+        console.info(`[Timing] house-reading ${data.id}/${activeTab} → ${ms}ms cached:${!!result.cached}`);
         if (result.reading && onUpdateAiReading) {
           onUpdateAiReading(data.id, {
             ...data,
@@ -598,6 +646,38 @@ export default function ReadingPanel({
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, data?.id, profile, userId, isHouseUnlocked]);
+
+  // Prefetch em background das seções vedic + sintese quando a casa abre na aba tropical.
+  // Respeita o cache aiReadings (elementId e reading_id reidratado) e nunca duplica
+  // chamadas — o util mantém registro inflight/done por sessão.
+  React.useEffect(() => {
+    if (!data || !data.id.startsWith("casa-") || !profile || !isHouseUnlocked || !onUpdateAiReading) return;
+
+    const sectionLoaded = (section: "vedic" | "sintese") => {
+      if (section === "vedic" && data.vedic?.leitura_karmica) return true;
+      if (section === "sintese" && (data.sintese as any)?.texto) return true;
+      const rehydrated = aiReadings?.[`${data.id}-${section}`] as any;
+      if (rehydrated) {
+        onUpdateAiReading(data.id, { ...rehydrated, isHouseReading: true });
+        return true;
+      }
+      return false;
+    };
+
+    for (const section of ["vedic", "sintese"] as const) {
+      if (section === activeTab || sectionLoaded(section)) continue;
+      prefetchHouseSection({
+        houseId: data.id,
+        section,
+        profile,
+        userId,
+        alreadyLoaded: false,
+        onDone: (reading) =>
+          onUpdateAiReading(data.id, { ...reading, isHouseReading: true } as Partial<ReadingData>),
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.id, activeTab, profile, userId, isHouseUnlocked, data?.vedic, data?.sintese]);
 
   const buildMeditationSourceText = useCallback((readingData: ReadingData) => {
     const rd = readingData as any;
@@ -1154,6 +1234,8 @@ export default function ReadingPanel({
                                 {data.isHouseReading && (
                                   <PresencePauseCard
                                     houseId={data.id}
+                                    prefetchedQuestion={presenceData?.question}
+                                    prefetchedMeditation={presenceData?.meditation}
                                     synthesisContext={{
                                       texto: sinteseRaw?.texto || "",
                                       tensao_evolucionaria: sinteseRaw?.tensao_evolucionaria || data.evolutionaryTension,

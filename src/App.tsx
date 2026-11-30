@@ -512,7 +512,7 @@ export default function App() {
   const handleUpdateAiReading = (id: string, reading: Partial<ReadingData>) => {
     setAiReadings(prev => ({
       ...prev,
-      [id]: reading
+      [id]: { ...prev[id], ...reading }
     }));
   };
 

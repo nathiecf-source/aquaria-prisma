@@ -2493,6 +2493,7 @@ export default function AstrologyMandala({
         userGenderPreference={profile?.birthData?.gender_preference}
         profile={profile}
         userProfile={userProfile}
+        aiReadings={aiReadings}
         onUpdateAiReading={onUpdateAiReading}
       />
 
