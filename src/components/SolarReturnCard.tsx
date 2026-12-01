@@ -233,7 +233,7 @@ export default function SolarReturnCard({ profile, userId, subscriptionTier }: S
       </div>
 
       {confirming && selectedPlace && (
-        <div className="fixed inset-0 z-[130] bg-[#1f1b18]/70 backdrop-blur-sm p-4 flex items-center justify-center" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
+        <div className="fixed inset-0 z-[130] bg-[#1f1b18]/70 backdrop-blur-sm p-4 flex items-center justify-center ios-modal-safe" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirming(false); }}>
           <div role="alertdialog" aria-modal="true" aria-label="Confirme o local do seu aniversário" className="w-full max-w-md bg-[#f7f4ee] rounded-2xl shadow-2xl p-6 space-y-4">
             <h2 className="font-serif text-lg text-[#3c352d]">Confirme o local do seu aniversário</h2>
             <p className="text-sm text-[#4a423a] leading-relaxed">Essa leitura é gerada apenas uma vez e a cidade não poderá ser alterada posteriormente. Você confirma que passou ou passará seu aniversário em <strong>{selectedPlace.name}</strong>?</p>

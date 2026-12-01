@@ -10,6 +10,7 @@ import { FeedbackSection } from "./FeedbackSection";
 import { AndroidBackClose } from "./AndroidBackClose";
 import { useVersionCheck } from "../hooks/useVersionCheck";
 import { isNativeMobileApp } from "../lib/isTwa";
+import { resetIosViewportScroll } from "../lib/iosViewport";
 
 interface FooterProps {
   userProfile?: any;
@@ -36,6 +37,11 @@ export const Footer: React.FC<FooterProps> = ({ userProfile }) => {
       .then((info) => setAppVersion(info.version))
       .catch(() => {});
   }, []);
+
+  // iOS/WKWebView: resaneia o viewport ao abrir/fechar os modais do rodapé.
+  useEffect(() => {
+    resetIosViewportScroll();
+  }, [showAbout, showSubscription, showFAQ, showSupport, showBooking, showFeedback]);
 
   return (
     <>

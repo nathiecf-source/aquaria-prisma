@@ -169,7 +169,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
   const modalMaxWidth = isCiclos ? "max-w-4xl" : "max-w-2xl";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 ios-modal-safe">
       <div
         className="absolute inset-0 bg-[#4a3f35]/30 backdrop-blur-sm"
         onClick={handleClose}
@@ -435,7 +435,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
               className="absolute inset-0 bg-[#4a3f35]/40 backdrop-blur-sm"
               onClick={() => setShowEventsSheet(false)}
             />
-            <div className="relative w-full max-h-[70vh] bg-[#f4f1eb] rounded-t-2xl border-t border-[#d9d4c7] shadow-2xl overflow-hidden flex flex-col">
+            <div className="relative w-full max-h-[70vh] bg-[#f4f1eb] rounded-t-2xl border-t border-[#d9d4c7] shadow-2xl overflow-hidden flex flex-col ios-pb-safe">
               <div className="flex items-center justify-between px-5 py-3 border-b border-[#d9d4c7]">
                 <h3 className="text-[10px] uppercase tracking-widest text-[#8c7f70] font-semibold">
                   Céu do momento — Próximos 30 dias

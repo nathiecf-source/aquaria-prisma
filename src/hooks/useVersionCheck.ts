@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isIosApp } from "../lib/isTwa";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
 
@@ -7,6 +8,10 @@ export function useVersionCheck() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    // No app iOS o bundle web é fixo (empacotado): a versão do servidor não
+    // representa uma atualização disponível para o usuário — o aviso seria
+    // falso. Mantém o comportamento na Web e no Android.
+    if (isIosApp()) return;
     const clientVersion = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : null;
     if (!clientVersion) return;
 

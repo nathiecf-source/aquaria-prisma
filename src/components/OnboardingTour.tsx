@@ -20,11 +20,31 @@ const CARD_HEIGHT_ESTIMATE = 180;
 const GAP = 16;
 const SPOTLIGHT_PADDING = 8;
 
+// Altura da safe-area superior no app iOS (0 fora do iOS — a classe plt-ios
+// só existe quando initIosViewport() rodou no main.tsx).
+let cachedIosSafeTop: number | null = null;
+function readIosSafeTop(): number {
+  if (cachedIosSafeTop !== null) return cachedIosSafeTop;
+  cachedIosSafeTop = 0;
+  if (typeof document === "undefined") return 0;
+  if (!document.documentElement.classList.contains("plt-ios")) return 0;
+  const probe = document.createElement("div");
+  probe.style.position = "fixed";
+  probe.style.visibility = "hidden";
+  probe.style.paddingTop = "env(safe-area-inset-top)";
+  document.body.appendChild(probe);
+  const parsed = parseFloat(getComputedStyle(probe).paddingTop);
+  document.body.removeChild(probe);
+  if (Number.isFinite(parsed)) cachedIosSafeTop = parsed;
+  return cachedIosSafeTop;
+}
+
 function computeCardStyle(
   rect: DOMRect,
   placement: TourStep["placement"],
   vw: number,
-  vh: number
+  vh: number,
+  safeTop = 0
 ): React.CSSProperties {
   let top = 0;
   let left = 0;
@@ -54,15 +74,15 @@ function computeCardStyle(
     left = centerX - CARD_WIDTH / 2;
   }
 
-  // Clamp within viewport
-  top = Math.max(GAP, Math.min(top, vh - CARD_HEIGHT_ESTIMATE - GAP));
+  // Clamp within viewport (respeitando a safe-area superior no iOS)
+  top = Math.max(GAP + safeTop, Math.min(top, vh - CARD_HEIGHT_ESTIMATE - GAP));
   left = Math.max(GAP, Math.min(left, vw - CARD_WIDTH - GAP));
 
   return { top, left, width: CARD_WIDTH };
 }
 
-function centerCardStyle(vw: number, vh: number): React.CSSProperties {
-  const top = Math.max(GAP, vh / 2 - CARD_HEIGHT_ESTIMATE / 2);
+function centerCardStyle(vw: number, vh: number, safeTop = 0): React.CSSProperties {
+  const top = Math.max(GAP + safeTop, vh / 2 - CARD_HEIGHT_ESTIMATE / 2);
   const left = Math.max(GAP, vw / 2 - CARD_WIDTH / 2);
   return { top, left, width: CARD_WIDTH };
 }
@@ -95,14 +115,14 @@ export default function OnboardingTour({
         if (el) {
           const r = el.getBoundingClientRect();
           setRect(r);
-          setCardStyle(computeCardStyle(r, currentStep.placement, vw, vh));
+          setCardStyle(computeCardStyle(r, currentStep.placement, vw, vh, readIosSafeTop()));
         } else {
           setRect(null);
-          setCardStyle(centerCardStyle(vw, vh));
+          setCardStyle(centerCardStyle(vw, vh, readIosSafeTop()));
         }
       } else {
         setRect(null);
-        setCardStyle(centerCardStyle(vw, vh));
+        setCardStyle(centerCardStyle(vw, vh, readIosSafeTop()));
       }
     };
 

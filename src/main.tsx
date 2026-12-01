@@ -9,6 +9,7 @@ import './index.css';
 // exibição duplicada e fluxos quebrados. O TWA segue usando o SW normalmente.
 import {isNativeMobileApp} from './lib/isTwa';
 import {initAndroidBackButton} from './lib/androidBack';
+import {initIosViewport} from './lib/iosViewport';
 if ("serviceWorker" in navigator && !isNativeMobileApp()) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -31,6 +32,10 @@ window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
 // Botão Voltar físico/gesto do Android (no-op fora do app nativo Android).
 initAndroidBackButton();
+
+// Correções de layout exclusivas do app iOS/WKWebView (no-op fora do iOS):
+// marca html.plt-ios, viewport anti-zoom e resets de scroll pós-teclado.
+initIosViewport();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

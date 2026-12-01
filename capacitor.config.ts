@@ -5,7 +5,9 @@ const config: CapacitorConfig = {
   appName: "Aquar.IA",
   webDir: "dist",
   ios: {
-    contentInset: "always",
+    // "never": a safe-area passa a ser controlada pelo CSS (env() + barra fixa
+    // em index.css), evitando inset duplicado nativo+CSS no topo.
+    contentInset: "never",
   },
 };
 

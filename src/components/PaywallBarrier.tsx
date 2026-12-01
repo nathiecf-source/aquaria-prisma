@@ -108,7 +108,7 @@ export const PaywallBarrier: React.FC<PaywallBarrierProps> = ({
 
   if (standalone) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#3c352d]/15 backdrop-blur-sm transition-all duration-500 animate-fadeIn">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#3c352d]/15 backdrop-blur-sm transition-all duration-500 animate-fadeIn ios-modal-safe">
         {cardContent}
       </div>
     );

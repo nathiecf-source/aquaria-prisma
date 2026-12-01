@@ -456,7 +456,7 @@ function PresenceJournalSheet({
         className="fixed inset-0 z-[60] bg-[#3c352d]/60 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="fixed bottom-0 left-0 right-0 z-[70] bg-[#f4f1eb] rounded-t-2xl shadow-[0_-10px_40px_rgba(74,63,53,0.18)] border-t border-[#8c7f70]/15 flex flex-col max-h-[85vh] sm:max-h-[600px]">
+      <div className="fixed bottom-0 left-0 right-0 z-[70] bg-[#f4f1eb] rounded-t-2xl shadow-[0_-10px_40px_rgba(74,63,53,0.18)] border-t border-[#8c7f70]/15 flex flex-col max-h-[85vh] sm:max-h-[600px] ios-pb-safe">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#8c7f70]/10">
           <div>
             <h3 className="font-serif text-sm tracking-[0.2em] uppercase text-[#3c352d]">

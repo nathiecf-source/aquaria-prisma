@@ -69,7 +69,7 @@ export default function SolarReturnModal({ result, userName, onClose }: SolarRet
   const dateFormat = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
 
   return (
-    <div className="fixed inset-0 z-[120] bg-[#1f1b18]/70 backdrop-blur-sm p-2 sm:p-6 flex items-center justify-center" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-[120] bg-[#1f1b18]/70 backdrop-blur-sm p-2 sm:p-6 flex items-center justify-center ios-modal-safe" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Leitura da Revolução Solar" className="w-full max-w-5xl max-h-[96vh] bg-[#f7f4ee] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         <div className="flex items-center justify-between border-b border-[#8c7f70]/15 px-5 sm:px-8 py-4 bg-[#ede9de]/60">
           <div>

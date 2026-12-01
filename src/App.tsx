@@ -27,6 +27,7 @@ import GlobalBanner from "./components/GlobalBanner";
 import { CommunityPopup } from "./components/CommunityPopup";
 
 import { hasPlusAccess, hasChamadoFeature } from "./lib/access";
+import { resetIosViewportScroll } from "./lib/iosViewport";
 import { useUserFlags } from "./hooks/useUserFlags";
 import { requestPushPermissionAndToken, fetchAndStoreFcmToken, removeFcmToken, listenForegroundMessages } from "./lib/firebase";
 import { purchasesLogIn, purchasesLogOut } from "./lib/purchases";
@@ -100,6 +101,12 @@ export default function App() {
   useEffect(() => {
     chamadoRef.current = chamado;
   }, [chamado]);
+
+  // iOS/WKWebView: resaneia o viewport ao concluir login/onboarding (mudança
+  // de step) e ao abrir/fechar modais — remove pan/zoom residual do teclado.
+  useEffect(() => {
+    resetIosViewportScroll();
+  }, [step, isChatOpen, isJournalOpen, showFeedbackModal, showChatPaywall, showDeleteModal, showAccountMenu, showTour]);
 
   const { markFlagAsSeen, isFlagSeen, markFirstAccess, getCurrentDay } = useUserFlags(session?.user?.id);
 
@@ -699,7 +706,7 @@ export default function App() {
       <AndroidBackClose when={showFeedbackModal} onClose={() => setShowFeedbackModal(false)} />
       <AndroidBackClose when={showTour} onClose={handleCompleteTour} />
       {session && (
-        <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
+        <div className="fixed top-4 right-4 z-50 flex items-center gap-2 ios-fixed-top-safe">
           {/* User Tier Badge & Sign Out */}
           <div className="flex items-center gap-2 px-2.5 sm:px-3.5 py-1.5 bg-white/90 backdrop-blur rounded-full shadow-sm border border-[#e6e2d8] text-[10px] tracking-wider font-mono">
             <span className={`w-2 h-2 rounded-full ${isPlus ? 'bg-[#d4af37] shadow-[0_0_8px_#d4af37]' : 'bg-gray-400'}`} />

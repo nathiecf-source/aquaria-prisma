@@ -799,7 +799,7 @@ export default function ReadingPanel({
             exit={{ x: "100%" }}
             transition={{ type: "spring", damping: 28, stiffness: 220 }}
             id="reading-drawer"
-            className="fixed right-0 top-0 bottom-0 w-full sm:w-[480px] md:w-[520px] lg:w-[42vw] lg:max-w-2xl bg-[#f4f1eb]/98 backdrop-blur-md z-50 shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/15 flex flex-col"
+            className="fixed right-0 top-0 bottom-0 w-full sm:w-[480px] md:w-[520px] lg:w-[42vw] lg:max-w-2xl bg-[#f4f1eb]/98 backdrop-blur-md z-50 shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/15 flex flex-col ios-sheet ios-pt-safe"
           >
             {/* Header with Close Button */}
             <div className="flex items-center justify-between px-8 sm:px-12 py-6 border-b border-[#8c7f70]/10">

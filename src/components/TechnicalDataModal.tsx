@@ -99,7 +99,7 @@ export default function TechnicalDataModal({
           />
 
           {/* Modal Container */}
-          <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-6 md:p-10 pointer-events-none">
+          <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-6 md:p-10 pointer-events-none ios-modal-safe">
             <motion.div
               id="technical-data-modal"
               initial={{ opacity: 0, scale: 0.95, y: 15 }}

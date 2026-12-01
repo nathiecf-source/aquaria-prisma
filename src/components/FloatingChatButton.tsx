@@ -31,7 +31,7 @@ export const FloatingChatButton: React.FC<FloatingChatButtonProps> = ({
   if (!isVisible) return null;
 
   return (
-    <div ref={containerRef} className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+    <div ref={containerRef} className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 ios-fixed-bottom-safe">
       {open && (
         <div className="flex flex-col items-end gap-2 mb-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
           <button

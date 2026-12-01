@@ -19,6 +19,7 @@ import ChamadoTimer from "./ChamadoTimer";
 import PlanetReadingPanel from "./PlanetReadingPanel";
 import { PLANET_GLYPHS } from "../lib/planetGlyphs";
 import { RenewalPopup } from "./RenewalPopup";
+import { resetIosViewportScroll } from "../lib/iosViewport";
 
 interface DiretrizAmplaData {
   intro: string;
@@ -187,7 +188,7 @@ const TransitsCyclesDrawer: React.FC<TransitsCyclesModalProps> = ({
       
       {/* Drawer */}
       <div 
-        className={`fixed top-0 right-0 z-50 h-full w-full sm:w-[480px] md:w-[520px] lg:w-[40vw] lg:max-w-2xl bg-[#f4f1eb] shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/20 flex flex-col transform transition-transform duration-500 ease-in-out ${isOpen ? "translate-x-0" : "translate-x-full"}`}
+        className={`fixed top-0 right-0 z-50 h-full w-full sm:w-[480px] md:w-[520px] lg:w-[40vw] lg:max-w-2xl bg-[#f4f1eb] shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/20 flex flex-col transform transition-transform duration-500 ease-in-out ios-sheet ios-pt-safe ${isOpen ? "translate-x-0" : "translate-x-full ios-drawer-closed"}`}
       >
         <div className="sticky top-0 bg-[#f4f1eb]/95 backdrop-blur z-10 flex items-center justify-between p-6 sm:p-8 border-b border-[#8c7f70]/10">
           <h2 className="font-serif text-[#3c352d] text-lg sm:text-xl tracking-widest uppercase">
@@ -268,7 +269,7 @@ const RightPanelDrawer: React.FC<RightPanelDrawerProps> = ({
 
       {/* Drawer */}
       <div
-        className="fixed top-0 right-0 z-50 h-full w-full sm:w-[480px] md:w-[520px] lg:w-[40vw] lg:max-w-2xl bg-[#f4f1eb] shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/20 flex flex-col transform transition-transform duration-500 ease-in-out"
+        className="fixed top-0 right-0 z-50 h-full w-full sm:w-[480px] md:w-[520px] lg:w-[40vw] lg:max-w-2xl bg-[#f4f1eb] shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/20 flex flex-col transform transition-transform duration-500 ease-in-out ios-sheet ios-pt-safe"
       >
         <div className="sticky top-0 bg-[#f4f1eb]/95 backdrop-blur z-10 flex items-center justify-between p-4 sm:p-6 border-b border-[#8c7f70]/10">
           <h2 className="font-serif text-[#3c352d] text-base sm:text-lg tracking-widest uppercase truncate">
@@ -372,7 +373,7 @@ const DiretrizAmplaDrawer: React.FC<DiretrizAmplaModalProps> = ({
 
       {/* Drawer */}
       <div
-        className={`fixed top-0 right-0 z-50 h-full w-full sm:w-[480px] md:w-[520px] lg:w-[40vw] lg:max-w-2xl bg-[#f4f1eb] shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/20 flex flex-col transform transition-transform duration-500 ease-in-out ${isOpen ? "translate-x-0" : "translate-x-full"}`}
+        className={`fixed top-0 right-0 z-50 h-full w-full sm:w-[480px] md:w-[520px] lg:w-[40vw] lg:max-w-2xl bg-[#f4f1eb] shadow-[-15px_0_45px_rgba(74,63,53,0.14)] border-l border-[#8c7f70]/20 flex flex-col transform transition-transform duration-500 ease-in-out ios-sheet ios-pt-safe ${isOpen ? "translate-x-0" : "translate-x-full ios-drawer-closed"}`}
       >
         <div className="sticky top-0 bg-[#f4f1eb]/95 backdrop-blur z-10 flex items-center justify-between p-6 sm:p-8 border-b border-[#8c7f70]/10">
           <h2 className="font-serif text-[#3c352d] text-lg sm:text-xl tracking-widest uppercase">
@@ -578,6 +579,11 @@ export default function AstrologyMandala({
     }, 800);
     return () => window.clearTimeout(timer);
   }, [profile]);
+
+  // iOS/WKWebView: resaneia o viewport ao abrir/fechar drawers e modais.
+  React.useEffect(() => {
+    resetIosViewportScroll();
+  }, [isPanelOpen, isDiretrizModalOpen, isTransitsModalOpen, isInsightsOpen, isPlanetPanelOpen, isDynamicsOpen, isTechModalOpen, paywallFeature]);
 
   React.useEffect(() => {
     const userId = userProfile?.id;
@@ -1075,7 +1081,7 @@ export default function AstrologyMandala({
   return (
     <div className="w-full flex flex-col items-center justify-center gap-6 relative">
       {/* Sticky header with top bar + Chamado banner */}
-      <div className="sticky top-0 z-40 w-full max-w-5xl mx-auto bg-[#f4f1eb]">
+      <div className="sticky top-0 z-40 w-full max-w-5xl mx-auto bg-[#f4f1eb] ios-sticky-safe">
         {/* Top Bar with Back and Username detail */}
         <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between px-4 py-2 border-b border-[#8c7f70]/10 gap-2 sm:gap-4">
           <div className="flex items-center gap-2">

@@ -101,7 +101,7 @@ export const InstallPWA: React.FC<InstallPWAProps> = ({ userProfile, onMarkSeen 
       {!dismissed && (
         <button
           onClick={openModal}
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#3c352d] text-[#f4f1eb] shadow-lg border border-[#c5a880]/30 text-xs font-bold uppercase tracking-widest hover:bg-[#5c4d66] transition-colors"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#3c352d] text-[#f4f1eb] shadow-lg border border-[#c5a880]/30 text-xs font-bold uppercase tracking-widest hover:bg-[#5c4d66] transition-colors ios-fixed-bottom-safe"
         >
           <Download className="w-4 h-4" />
           Baixar app
@@ -110,7 +110,7 @@ export const InstallPWA: React.FC<InstallPWAProps> = ({ userProfile, onMarkSeen 
 
       {/* Modal com caminhos Android / iOS */}
       {showModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-[#3c352d]/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-[#3c352d]/60 backdrop-blur-sm ios-modal-safe">
           <div className="relative w-full max-w-sm bg-[#fbf9f5] border border-[#e6e2d8] rounded-2xl shadow-[0_20px_60px_rgba(60,53,45,0.18)] p-6 sm:p-8">
             <button
               onClick={() => setShowModal(false)}
@@ -163,7 +163,7 @@ export const InstallPWA: React.FC<InstallPWAProps> = ({ userProfile, onMarkSeen 
 
       {/* Fallback Android / Chrome */}
       {showAndroidFallback && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 bg-[#3c352d]/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 bg-[#3c352d]/60 backdrop-blur-sm ios-modal-safe">
           <div className="relative w-full max-w-sm bg-[#fbf9f5] border border-[#e6e2d8] rounded-2xl shadow-[0_20px_60px_rgba(60,53,45,0.18)] p-6 sm:p-8">
             <button
               onClick={() => setShowAndroidFallback(false)}
@@ -195,7 +195,7 @@ export const InstallPWA: React.FC<InstallPWAProps> = ({ userProfile, onMarkSeen 
 
       {/* Modal de instruções iOS */}
       {showIOSInstructions && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 bg-[#3c352d]/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 bg-[#3c352d]/60 backdrop-blur-sm ios-modal-safe">
           <div className="relative w-full max-w-sm bg-[#fbf9f5] border border-[#e6e2d8] rounded-2xl shadow-[0_20px_60px_rgba(60,53,45,0.18)] p-6 sm:p-8">
             <button
               onClick={() => setShowIOSInstructions(false)}
