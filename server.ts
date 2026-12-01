@@ -3729,6 +3729,7 @@ async function createApp(): Promise<express.Application> {
           .from("profiles")
           .update({
             has_access: true,
+            has_purchased_before: true,
             subscription_tier: "PLUS",
             current_plan_id: `ios_${event.product_id || "rc"}`,
             ...(expiresAt ? { access_expires_at: expiresAt } : {}),
