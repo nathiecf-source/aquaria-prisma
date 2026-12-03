@@ -8,6 +8,7 @@
     "build:vercel": "vite build",
     "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --minify --outfile=dist/server.mjs",
     "build": "npm run build:vercel && npm run build:server",
+    "verify:bundle": "node scripts/verify-bundle.mjs",
     "start": "node dist/server.mjs",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
