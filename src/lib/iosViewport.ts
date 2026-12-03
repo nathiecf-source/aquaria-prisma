@@ -11,7 +11,7 @@
  *   após abrir/fechar o teclado (causa do "estouro" lateral e do
  *   desalinhamento no topo no primeiro acesso).
  */
-import { isIosApp } from "./isTwa";
+import { isIosApp, isAndroidApp } from "./isTwa";
 
 /** Reposiciona documento e viewport no topo (pós-teclado/modal no iOS). */
 export function resetIosViewportScroll() {
@@ -50,4 +50,12 @@ export function initIosViewport() {
     document.documentElement.scrollLeft = 0;
     document.body.scrollLeft = 0;
   });
+}
+
+/** Marca html.plt-android para habilitar os utilitários safe-area compartilhados
+ *  de index.css (barra superior, sticky headers, elementos fixos). Sem meta/viewport
+ *  extra — o Android WebView respeita os env() quando edge-to-edge está ativo. */
+export function initAndroidViewport() {
+  if (!isAndroidApp() || typeof document === "undefined") return;
+  document.documentElement.classList.add("plt-android");
 }

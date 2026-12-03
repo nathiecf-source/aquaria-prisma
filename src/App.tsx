@@ -695,7 +695,7 @@ export default function App() {
   }
 
   return (
-    <main className="min-h-screen w-full bg-[#f4f1eb] text-[#3c352d] flex flex-col justify-between py-8 sm:py-12 px-4 selection:bg-[#5c4d66]/15 selection:text-[#5c4d66] transition-all duration-500">
+    <main className={`min-h-screen w-full bg-[#f4f1eb] text-[#3c352d] flex flex-col justify-between py-8 sm:py-12 px-4 selection:bg-[#5c4d66]/15 selection:text-[#5c4d66] transition-all duration-500${step !== "mandala" ? " native-top-band" : ""}`}>
       <GlobalBanner />
       {/* Botão Voltar do Android: overlays entram na pilha por ordem de abertura */}
       <AndroidBackClose when={showAccountMenu} onClose={() => setShowAccountMenu(false)} />

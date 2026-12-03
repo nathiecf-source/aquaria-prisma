@@ -4,6 +4,8 @@
  * (acesso negado, payload inválido) falham imediatamente.
  */
 
+import { resolveApiUrl } from "./apiBase";
+
 export class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -23,6 +25,7 @@ export async function fetchJson<T = any>(
   init?: RequestInit,
   { timeoutMs = 60000, retries = 1 }: FetchJsonOptions = {},
 ): Promise<T> {
+  url = resolveApiUrl(url);
   let lastErr: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt++) {

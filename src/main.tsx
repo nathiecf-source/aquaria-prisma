@@ -9,7 +9,13 @@ import './index.css';
 // exibição duplicada e fluxos quebrados. O TWA segue usando o SW normalmente.
 import {isNativeMobileApp} from './lib/isTwa';
 import {initAndroidBackButton} from './lib/androidBack';
-import {initIosViewport} from './lib/iosViewport';
+import {initIosViewport, initAndroidViewport} from './lib/iosViewport';
+import {installNativeFetch} from './lib/installNativeFetch';
+
+// No app nativo (Capacitor), reescreve fetchs para /api/* apontando para a
+// origem real da API — sem isso as chamadas bateriam no servidor local do
+// WebView (capacitor://localhost) e receberiam index.html em vez de JSON.
+installNativeFetch();
 if ("serviceWorker" in navigator && !isNativeMobileApp()) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -36,6 +42,10 @@ initAndroidBackButton();
 // Correções de layout exclusivas do app iOS/WKWebView (no-op fora do iOS):
 // marca html.plt-ios, viewport anti-zoom e resets de scroll pós-teclado.
 initIosViewport();
+
+// Marca html.plt-android para os utilitários safe-area compartilhados do
+// header/pílula de usuário (no-op fora do app nativo Android).
+initAndroidViewport();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

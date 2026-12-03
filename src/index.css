@@ -116,30 +116,32 @@ footer .nav-link {
 }
 
 /* ==================================================================== */
-/* iOS (Capacitor / WKWebView) — correções de layout                     */
-/* Tudo abaixo só tem efeito quando initIosViewport() marca html.plt-ios */
-/* (Capacitor.getPlatform() === 'ios'). Web/Android não são afetados.    */
+/* Apps nativos (Capacitor) — correções de layout                        */
+/* iOS: initIosViewport() marca html.plt-ios. Android: initAndroidViewport */
+/* marca html.plt-android. Web não é afetada. Em plataformas sem inset   */
+/* edge-to-edge, env(safe-area-inset-*) resolve para 0 e vira fallback.  */
 /* ==================================================================== */
 
 /* Elimina o overflow horizontal ("tela sambando para os lados") */
-html.plt-ios,
-html.plt-ios body,
-html.plt-ios #root {
+html:is(.plt-ios, .plt-android),
+html:is(.plt-ios, .plt-android) body,
+html:is(.plt-ios, .plt-android) #root {
   overflow-x: hidden;
   max-width: 100%;
   width: 100%;
 }
 
-html.plt-ios {
+html:is(.plt-ios, .plt-android) {
   background-color: #f4f1eb;
   overscroll-behavior-x: none;
   --ios-sat: env(safe-area-inset-top);
   --ios-sab: env(safe-area-inset-bottom);
 }
 
-/* Barra fixa sólida cobrindo a Dynamic Island / notch — também durante
-   o scroll e acima dos drawers (z-50). Fica abaixo dos overlays z-100. */
-html.plt-ios body::before {
+/* Barra fixa sólida cobrindo a área da status bar / Dynamic Island —
+   também durante o scroll e acima dos drawers (z-50). Fica abaixo dos
+   overlays z-100. Em plataformas sem inset, height=0 (invisível). */
+html:is(.plt-ios, .plt-android) body::before {
   content: "";
   position: fixed;
   top: 0;
@@ -151,53 +153,64 @@ html.plt-ios body::before {
   pointer-events: none;
 }
 
-/* Anti auto-zoom do WKWebView: campos com <16px disparam zoom ao focar,
+/* Anti auto-zoom do WebView: campos com <16px disparam zoom ao focar,
    quebrando o layout no primeiro acesso (login/onboarding). */
-html.plt-ios input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html.plt-ios select,
-html.plt-ios textarea {
+html:is(.plt-ios, .plt-android) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html:is(.plt-ios, .plt-android) select,
+html:is(.plt-ios, .plt-android) textarea {
   font-size: 16px !important;
 }
 
-/* Utilitários condicionais ao iOS (classes adicionadas nos componentes) */
-html.plt-ios .ios-sheet {
+/* Utilitários condicionais aos apps nativos (classes nos componentes) */
+html:is(.plt-ios, .plt-android) .ios-sheet {
   width: 100%;
   max-width: 100vw;
   box-sizing: border-box;
 }
 
-html.plt-ios .ios-pt-safe {
+html:is(.plt-ios, .plt-android) .ios-pt-safe {
   padding-top: calc(env(safe-area-inset-top) + 0.5rem);
 }
 
-html.plt-ios .ios-pb-safe {
+html:is(.plt-ios, .plt-android) .ios-pb-safe {
   padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
 }
 
 /* Drawers que permanecem montados fora da tela quando fechados */
-html.plt-ios .ios-drawer-closed {
+html:is(.plt-ios, .plt-android) .ios-drawer-closed {
   visibility: hidden;
 }
 
-/* Sticky headers colam abaixo da safe-area, não sob a Dynamic Island */
-html.plt-ios .ios-sticky-safe {
+/* Sticky headers colam abaixo da safe-area, não sob a status bar */
+html:is(.plt-ios, .plt-android) .ios-sticky-safe {
   top: env(safe-area-inset-top);
 }
 
-/* Elementos fixos no topo descem abaixo do notch */
-html.plt-ios .ios-fixed-top-safe {
+/* Elementos fixos no topo descem abaixo da status bar */
+html:is(.plt-ios, .plt-android) .ios-fixed-top-safe {
   top: calc(env(safe-area-inset-top) + 1rem);
 }
 
 /* Elementos fixos na base sobem acima da barra de gestos */
-html.plt-ios .ios-fixed-bottom-safe {
+html:is(.plt-ios, .plt-android) .ios-fixed-bottom-safe {
   bottom: calc(env(safe-area-inset-bottom) + 1rem);
 }
 
 /* Modais/sheets centrados: respiro superior/inferior dentro da viewport */
-html.plt-ios .ios-modal-safe {
+html:is(.plt-ios, .plt-android) .ios-modal-safe {
   padding-top: calc(env(safe-area-inset-top) + 1rem);
   padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
   box-sizing: border-box;
+}
+
+/* Faixa superior reservada à pílula fixa de usuário (nome + plano + sair/
+   configurações) — garante que nada do conteúdo fique por baixo dela. */
+html:is(.plt-ios, .plt-android) .native-top-band {
+  padding-top: calc(env(safe-area-inset-top) + 3.5rem);
+}
+
+/* Mesma faixa dentro de headers sticky (o inset já é resolvido pelo top). */
+html:is(.plt-ios, .plt-android) .native-header-band {
+  padding-top: 3.5rem;
 }
 

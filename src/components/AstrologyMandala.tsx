@@ -1200,7 +1200,7 @@ export default function AstrologyMandala({
   return (
     <div className="w-full flex flex-col items-center justify-center gap-6 relative">
       {/* Sticky header with top bar + Chamado banner */}
-      <div className="sticky top-0 z-40 w-full max-w-5xl mx-auto bg-[#f4f1eb] ios-sticky-safe">
+      <div className="sticky top-0 z-40 w-full max-w-5xl mx-auto bg-[#f4f1eb] ios-sticky-safe native-header-band">
         {/* Top Bar with Back and Username detail */}
         <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between px-4 py-2 border-b border-[#8c7f70]/10 gap-2 sm:gap-4">
           <div className="flex items-center gap-2">
