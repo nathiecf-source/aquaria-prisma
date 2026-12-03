@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { getApiBase } from './apiBase';
 
 // Try to get from import.meta.env (Vite) first, then fallback to process.env (Node.js)
 let supabaseUrlRaw = ((import.meta as any).env?.VITE_SUPABASE_URL || '').trim();
@@ -215,36 +216,52 @@ export const supabase = supabaseClientInstance;
 // Intercepta fetchs para /api e injeta o token de acesso automaticamente
 // quando o header Authorization ainda não foi fornecido.
 // No app nativo (Capacitor), as chamadas relativas não têm backend local —
-// VITE_API_BASE_URL (injetada no build nativo) prefixa /api com a URL do Cloud Run.
-// Vazia = comportamento relativo (web/TWA), sem mudança.
+// VITE_API_BASE_URL (ou o fallback nativo de getApiBase) prefixa /api com a
+// URL do Cloud Run. Vazia = comportamento relativo (web/TWA), sem mudança.
+// O match cobre tanto "/api/..." quanto a URL já resolvida
+// "<apiBaseUrl>/api/..." (ex.: fetchJson resolve a URL antes daqui), assim a
+// injeção do Bearer funciona independente da ordem em que a URL é prefixada.
 const apiBaseUrl = ((import.meta as any).env?.VITE_API_BASE_URL || '')
   .trim()
   .replace(/^["']|["']$/g, '')
-  .replace(/\/+$/, '');
+  .replace(/\/+$/, '') || getApiBase();
 
 if (typeof window !== "undefined" && (window as any).fetch) {
   const originalFetch = (window as any).fetch.bind(window);
   (window as any).fetch = async (input: any, init?: any) => {
     try {
       const url = typeof input === "string" ? input : input?.url;
-      if (typeof url === "string" && url.startsWith("/api")) {
-        const targetUrl = apiBaseUrl ? `${apiBaseUrl}${url}` : url;
-        const targetInput =
-          typeof input === "string"
-            ? targetUrl
-            : input instanceof Request
-              ? new Request(targetUrl, input)
-              : input;
-        const { data } = await supabase.auth.getSession();
-        const token = data?.session?.access_token;
-        if (token) {
-          const headers = new Headers(init?.headers);
-          if (!headers.has("Authorization") || !headers.get("Authorization")) {
-            headers.set("Authorization", `Bearer ${token}`);
+      if (typeof url === "string") {
+        // Cobre "/api/...", "<apiBaseUrl>/api/..." e Requests já resolvidos
+        // contra a origem local do WebView ("<location.origin>/api/...").
+        const localApiPrefix = `${window.location.origin}/api`;
+        const isRelativeApi = url.startsWith("/api");
+        const isLocalAbsoluteApi = url.startsWith(localApiPrefix);
+        const isAbsoluteApi = !!apiBaseUrl && url.startsWith(`${apiBaseUrl}/api`);
+        if (isRelativeApi || isLocalAbsoluteApi || isAbsoluteApi) {
+          let targetUrl = url;
+          if (apiBaseUrl) {
+            if (isRelativeApi) targetUrl = `${apiBaseUrl}${url}`;
+            else if (isLocalAbsoluteApi) targetUrl = `${apiBaseUrl}${url.slice(window.location.origin.length)}`;
           }
-          return await originalFetch(targetInput, { ...init, headers });
+          const targetInput =
+            typeof input === "string"
+              ? targetUrl
+              : input instanceof Request
+                ? new Request(targetUrl, input)
+                : input;
+          const { data } = await supabase.auth.getSession();
+          const token = data?.session?.access_token;
+          if (token) {
+            const headers = new Headers(input instanceof Request ? input.headers : undefined);
+            new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+            if (!headers.has("Authorization") || !headers.get("Authorization")) {
+              headers.set("Authorization", `Bearer ${token}`);
+            }
+            return await originalFetch(targetInput, { ...init, headers });
+          }
+          return await originalFetch(targetInput, init);
         }
-        return await originalFetch(targetInput, init);
       }
     } catch (err) {
       console.warn("[fetch] Não foi possível injetar token:", err);
