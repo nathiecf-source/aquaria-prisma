@@ -1,7 +1,12 @@
 import React from "react";
 import { Loader2, ChevronDown, ChevronUp, BookOpen } from "lucide-react";
 
-const BreathingLoader: React.FC<{ title: string; subtitle: string }> = ({ title, subtitle }) => (
+export interface LoaderProgress {
+  percent: number;
+  stage: string;
+}
+
+const BreathingLoader: React.FC<{ title: string; subtitle: string; progress?: LoaderProgress | null }> = ({ title, subtitle, progress }) => (
   <div className="flex flex-col items-center justify-center py-16 space-y-6 text-center">
     <div className="relative w-28 h-28 flex items-center justify-center">
       <span className="absolute inline-flex h-full w-full rounded-full bg-[#8c6239]/15 animate-ping" style={{ animationDuration: "3s" }} />
@@ -16,6 +21,34 @@ const BreathingLoader: React.FC<{ title: string; subtitle: string }> = ({ title,
         {subtitle}
       </p>
     </div>
+    {progress && (
+      <div className="w-64 max-w-full space-y-2">
+        <div className="h-1.5 w-full rounded-full bg-[#8c7f70]/15 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#8c6239] to-[#a37c5c] transition-all duration-700 ease-out"
+            style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-sans text-[10px] text-[#8c7f70] leading-snug text-left">{progress.stage}</p>
+          <p className="font-mono text-[10px] text-[#8c6239] whitespace-nowrap">{Math.round(progress.percent)}%</p>
+        </div>
+      </div>
+    )}
+  </div>
+);
+
+const LoadError: React.FC<{ onRetry?: () => void }> = ({ onRetry }) => (
+  <div className="flex flex-col items-center justify-center py-12 space-y-3 text-center">
+    <p className="font-sans text-sm text-[#8c7f70]">Não foi possível carregar esta leitura agora.</p>
+    {onRetry && (
+      <button
+        onClick={onRetry}
+        className="font-mono text-[10px] uppercase tracking-widest text-[#8c6239] border border-[#8c6239]/30 rounded-full px-4 py-2 hover:bg-[#8c6239]/10 transition-colors"
+      >
+        Tentar novamente
+      </button>
+    )}
   </div>
 );
 import Markdown from "react-markdown";
@@ -97,17 +130,24 @@ interface TransitPanelProps {
   isOpen: boolean;
   isLoading: boolean;
   transits: TransitSummary[] | null;
+  transitsError?: boolean;
+  transitsProgress?: LoaderProgress | null;
   restructuringCycles?: RestructuringCycle[];
   dashaText?: string | null;
   isLoadingDashas?: boolean;
+  dashasError?: boolean;
+  dashasProgress?: LoaderProgress | null;
   profile: any;
   userId?: string | null;
   onActiveTransitChange: (t: ActiveTransit | null) => void;
   onClose: () => void;
   onRefresh?: () => void;
   onRefreshDashas?: () => void;
+  onRefreshPortal?: () => void;
   age?: number;
   profectionData?: any;
+  profectionError?: boolean;
+  portalProgress?: LoaderProgress | null;
   rapidActivationsData?: any;
   isFetchingProfection?: boolean;
   isFetchingRapidActivations?: boolean;
@@ -872,17 +912,24 @@ const TransitPanel: React.FC<TransitPanelProps> = ({
   isOpen,
   isLoading,
   transits,
+  transitsError,
+  transitsProgress,
   restructuringCycles,
   dashaText,
   isLoadingDashas,
+  dashasError,
+  dashasProgress,
   profile,
   userId: userIdProp,
   onActiveTransitChange,
   onClose,
   onRefresh,
   onRefreshDashas,
+  onRefreshPortal,
   age,
   profectionData,
+  profectionError,
+  portalProgress,
   rapidActivationsData,
   isFetchingProfection,
   isFetchingRapidActivations,
@@ -972,15 +1019,20 @@ const TransitPanel: React.FC<TransitPanelProps> = ({
 
       {/* 1. Dashas — A Tríade do Tempo */}
       {activeTab === "dashas" && (
-        isLoadingDashas ? (
+        isLoadingDashas && !dashaText ? (
           <BreathingLoader
             title="Sincronizando tríade do tempo cósmico..."
-            subtitle="Aproveite para regular sua respiração enquanto sincronizamos seus dados — este processo pode levar entre 1 e 2 minutos. Ou aproveite para fazer outras leituras enquanto sua sincronização é carregada."
+            subtitle="Aproveite para regular sua respiração enquanto sincronizamos seus dados. Você pode continuar explorando o app — avisaremos quando estiver pronto."
+            progress={dashasProgress}
           />
         ) : !dashaText ? (
-          <div className="text-center py-12 text-[#8c7f70] font-sans text-sm">
-            Nenhuma leitura disponível.
-          </div>
+          dashasError ? (
+            <LoadError onRetry={onRefreshDashas} />
+          ) : (
+            <div className="text-center py-12 text-[#8c7f70] font-sans text-sm">
+              Nenhuma leitura disponível.
+            </div>
+          )
         ) : (
           <div className="mb-8 pb-6">
             {dashaSections.map(section => (
@@ -996,8 +1048,12 @@ const TransitPanel: React.FC<TransitPanelProps> = ({
           {(isFetchingProfection || isFetchingRapidActivations) && !profectionData && !rapidActivationsData && (
             <BreathingLoader
               title="Sincronizando portal do ano..."
-              subtitle="Aproveite para regular sua respiração enquanto sincronizamos seus dados — este processo pode levar entre 1 e 2 minutos. Ou aproveite para fazer outras leituras enquanto sua sincronização é carregada."
+              subtitle="Aproveite para regular sua respiração enquanto sincronizamos seus dados. Você pode continuar explorando o app — avisaremos quando estiver pronto."
+              progress={portalProgress}
             />
+          )}
+          {!isFetchingProfection && !isFetchingRapidActivations && profectionError && !profectionData && !rapidActivationsData && (
+            <LoadError onRetry={onRefreshPortal} />
           )}
           <SenhorDoAnoCard
             age={profectionData?.profection?.age ?? age}
@@ -1026,14 +1082,19 @@ const TransitPanel: React.FC<TransitPanelProps> = ({
           {isLoading && !transits && (
             <BreathingLoader
               title="Sincronizando leitura dos próximos 30 dias..."
-              subtitle="Aproveite para regular sua respiração enquanto sincronizamos seus dados — este processo pode levar entre 1 e 2 minutos. Ou aproveite para fazer outras leituras enquanto sua sincronização é carregada."
+              subtitle="Aproveite para regular sua respiração enquanto sincronizamos seus dados. Você pode continuar explorando o app — avisaremos quando estiver pronto."
+              progress={transitsProgress}
             />
           )}
 
           {!isLoading && !transits && (
-            <div className="text-center py-12 text-[#8c7f70] font-sans text-sm">
-              Nenhuma leitura disponível.
-            </div>
+            transitsError ? (
+              <LoadError onRetry={onRefresh} />
+            ) : (
+              <div className="text-center py-12 text-[#8c7f70] font-sans text-sm">
+                Nenhuma leitura disponível.
+              </div>
+            )
           )}
 
           {transits && (

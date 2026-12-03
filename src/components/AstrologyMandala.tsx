@@ -7,7 +7,7 @@ import { AndroidBackClose } from "./AndroidBackClose";
 import Markdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
-import TransitPanel, { ActiveTransit, TransitPanelTab } from "./TransitPanel";
+import TransitPanel, { ActiveTransit, TransitPanelTab, type LoaderProgress } from "./TransitPanel";
 import MinhaExperienciaTab from "./MinhaExperienciaTab";
 import { PaywallBarrier } from "./PaywallBarrier";
 import { Accordion } from "./Accordion";
@@ -20,6 +20,48 @@ import PlanetReadingPanel from "./PlanetReadingPanel";
 import { PLANET_GLYPHS } from "../lib/planetGlyphs";
 import { RenewalPopup } from "./RenewalPopup";
 import { resetIosViewportScroll } from "../lib/iosViewport";
+import { getPersisted, setPersisted } from "../lib/persistentCache";
+import { fetchJson } from "../lib/fetchJson";
+
+// Avança a barra de progresso enquanto a requisição segue em andamento —
+// aproxima-se de 90% assintoticamente e salta para 100% na resposta.
+function startProgressTicker(
+  setProgress: (v: LoaderProgress | null) => void,
+  stages: string[],
+): () => void {
+  let stageIdx = 0;
+  let percent = 6;
+  setProgress({ percent, stage: stages[0] });
+  const timer = window.setInterval(() => {
+    percent = Math.min(90, percent + Math.max(1.5, (90 - percent) * 0.07));
+    const targetStage = Math.min(stages.length - 1, Math.floor((percent / 90) * stages.length));
+    if (targetStage > stageIdx) stageIdx = targetStage;
+    setProgress({ percent: Math.round(percent), stage: stages[stageIdx] });
+  }, 900);
+  return () => {
+    window.clearInterval(timer);
+    setProgress({ percent: 100, stage: stages[stages.length - 1] });
+    window.setTimeout(() => setProgress(null), 500);
+  };
+}
+
+function nextSundayMidnight(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  const daysUntilSunday = (7 - d.getDay()) % 7 || 7;
+  d.setDate(d.getDate() + daysUntilSunday);
+  return d;
+}
+
+function endOfToday(): Date {
+  const d = new Date();
+  d.setHours(23, 59, 59, 999);
+  return d;
+}
+
+function in24h(): Date {
+  return new Date(Date.now() + 24 * 60 * 60 * 1000);
+}
 
 interface DiretrizAmplaData {
   intro: string;
@@ -513,12 +555,20 @@ export default function AstrologyMandala({
   const [transits, setTransits] = React.useState<any[] | null>(null);
   const [restructuringCycles, setRestructuringCycles] = React.useState<any[]>([]);
   const [isFetchingTransits, setIsFetchingTransits] = React.useState(false);
+  const [transitsError, setTransitsError] = React.useState(false);
+  const [transitsProgress, setTransitsProgress] = React.useState<LoaderProgress | null>(null);
   const [dashaText, setDashaText] = React.useState<string | null>(null);
   const [isFetchingDashas, setIsFetchingDashas] = React.useState(false);
+  const [dashasError, setDashasError] = React.useState(false);
+  const [dashasProgress, setDashasProgress] = React.useState<LoaderProgress | null>(null);
   const [profectionData, setProfectionData] = React.useState<any>(null);
   const [isFetchingProfection, setIsFetchingProfection] = React.useState(false);
+  const [profectionError, setProfectionError] = React.useState(false);
+  const [profectionProgress, setProfectionProgress] = React.useState<LoaderProgress | null>(null);
   const [rapidActivationsData, setRapidActivationsData] = React.useState<any>(null);
   const [isFetchingRapidActivations, setIsFetchingRapidActivations] = React.useState(false);
+  const [rapidError, setRapidError] = React.useState(false);
+  const [rapidProgress, setRapidProgress] = React.useState<LoaderProgress | null>(null);
   const [isInsightsOpen, setIsInsightsOpen] = React.useState(false);
   const [isDynamicsOpen, setIsDynamicsOpen] = React.useState(false);
   const [isFetchingDynamics, setIsFetchingDynamics] = React.useState(false);
@@ -604,6 +654,7 @@ export default function AstrologyMandala({
       if (transits === null && !isFetchingTransits) fetchTransits();
       if (dashaText === null && !isFetchingDashas) fetchDashas();
       if (profectionData === null && !isFetchingProfection) fetchProfection();
+      if (rapidActivationsData === null && !isFetchingRapidActivations) fetchRapidActivations();
       fetchDiretrizData();
     }, 1500);
 
@@ -644,72 +695,140 @@ export default function AstrologyMandala({
   };
 
   const fetchTransits = () => {
-    if (!profile || isFetchingTransits) return;
-    setTransits(null);
+    const userId = userProfile?.id;
+    if (!profile || !userId || isFetchingTransits) return;
+    const cacheKey = `ciclos:${userId}:transits`;
+    const cached = getPersisted<any>(cacheKey);
+    if (cached) {
+      if (Array.isArray(cached.data?.transits)) setTransits(cached.data.transits);
+      if (Array.isArray(cached.data?.restructuringCycles)) setRestructuringCycles(cached.data.restructuringCycles);
+    }
+    setTransitsError(false);
     setIsFetchingTransits(true);
-    fetch("/api/generate-transit-cycles", {
+    const stopProgress = cached ? () => {} : startProgressTicker(setTransitsProgress, [
+      "Calculando trânsitos planetários...",
+      "Interpretando os ciclos ativos...",
+      "Finalizando sua leitura..."
+    ]);
+    fetchJson("/api/generate-transit-cycles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile, userId: userProfile?.id })
-    })
-    .then(res => res.json())
+      body: JSON.stringify({ profile, userId })
+    }, { timeoutMs: 120000, retries: 1 })
     .then(data => {
-      if (Array.isArray(data.transits)) setTransits(data.transits);
+      if (!Array.isArray(data.transits)) throw new Error("Resposta inválida.");
+      setTransits(data.transits);
       if (Array.isArray(data.restructuringCycles)) setRestructuringCycles(data.restructuringCycles);
+      setPersisted(cacheKey, { transits: data.transits, restructuringCycles: data.restructuringCycles }, nextSundayMidnight());
     })
-    .catch(err => console.error("Erro trânsitos:", err))
-    .finally(() => setIsFetchingTransits(false));
+    .catch(err => {
+      console.error("Erro trânsitos:", err);
+      if (!cached) setTransitsError(true);
+    })
+    .finally(() => {
+      stopProgress();
+      setIsFetchingTransits(false);
+    });
   };
 
   const fetchDashas = () => {
-    if (!profile || !userProfile?.id || isFetchingDashas) return;
-    setDashaText(null);
+    const userId = userProfile?.id;
+    if (!profile || !userId || isFetchingDashas) return;
+    const cacheKey = `ciclos:${userId}:dashas`;
+    const cached = getPersisted<any>(cacheKey);
+    if (cached?.data?.reading) setDashaText(cached.data.reading);
+    setDashasError(false);
     setIsFetchingDashas(true);
-    fetch("/api/cycles/dashas", {
+    const stopProgress = cached ? () => {} : startProgressTicker(setDashasProgress, [
+      "Mapeando seus períodos planetários...",
+      "Interpretando a tríade do tempo...",
+      "Finalizando sua leitura..."
+    ]);
+    fetchJson("/api/cycles/dashas", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile, userId: userProfile.id, subscriptionTier })
-    })
-    .then(res => res.json())
+      body: JSON.stringify({ profile, userId, subscriptionTier })
+    }, { timeoutMs: 120000, retries: 1 })
     .then(data => {
-      if (data.reading) setDashaText(data.reading);
+      if (!data.reading) throw new Error("Resposta inválida.");
+      setDashaText(data.reading);
+      setPersisted(cacheKey, { reading: data.reading }, in24h());
     })
-    .catch(err => console.error("Erro dashas:", err))
-    .finally(() => setIsFetchingDashas(false));
+    .catch(err => {
+      console.error("Erro dashas:", err);
+      if (!cached) setDashasError(true);
+    })
+    .finally(() => {
+      stopProgress();
+      setIsFetchingDashas(false);
+    });
   };
 
   const fetchProfection = () => {
-    if (!profile || isFetchingProfection) return;
-    setProfectionData(null);
+    const userId = userProfile?.id;
+    if (!profile || !userId || isFetchingProfection) return;
+    const cacheKey = `ciclos:${userId}:profection:${portalAge ?? "na"}`;
+    const cached = getPersisted<any>(cacheKey);
+    if (cached?.data?.profection) setProfectionData(cached.data);
+    setProfectionError(false);
     setIsFetchingProfection(true);
-    fetch("/api/cycles/profection", {
+    const stopProgress = cached ? () => {} : startProgressTicker(setProfectionProgress, [
+      "Calculando seu ano profectado...",
+      "Interpretando o senhor do ano...",
+      "Finalizando sua leitura..."
+    ]);
+    fetchJson("/api/cycles/profection", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile, userId: userProfile?.id, subscriptionTier })
-    })
-    .then(res => res.json())
+      body: JSON.stringify({ profile, userId, subscriptionTier })
+    }, { timeoutMs: 120000, retries: 1 })
     .then(data => {
-      if (data.profection) setProfectionData(data);
+      if (!data.profection) throw new Error("Resposta inválida.");
+      setProfectionData(data);
+      setPersisted(cacheKey, data, in24h());
     })
-    .catch(err => console.error("Erro Senhor do Ano:", err))
-    .finally(() => setIsFetchingProfection(false));
+    .catch(err => {
+      console.error("Erro Senhor do Ano:", err);
+      if (!cached) setProfectionError(true);
+    })
+    .finally(() => {
+      stopProgress();
+      setIsFetchingProfection(false);
+    });
   };
 
   const fetchRapidActivations = () => {
-    if (!profile || isFetchingRapidActivations) return;
-    setRapidActivationsData(null);
+    const userId = userProfile?.id;
+    if (!profile || !userId || isFetchingRapidActivations) return;
+    const dateKey = new Date().toISOString().split("T")[0];
+    const cacheKey = `ciclos:${userId}:rapid:${dateKey}`;
+    const cached = getPersisted<any>(cacheKey);
+    if (cached?.data?.profection) setRapidActivationsData(cached.data);
+    setRapidError(false);
     setIsFetchingRapidActivations(true);
-    fetch("/api/cycles/rapid-activations", {
+    const stopProgress = cached ? () => {} : startProgressTicker(setRapidProgress, [
+      "Detectando ativações do período...",
+      "Interpretando as ativações...",
+      "Finalizando sua leitura..."
+    ]);
+    fetchJson("/api/cycles/rapid-activations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ profile, userId: userProfile?.id, subscriptionTier })
-    })
-    .then(res => res.json())
+      body: JSON.stringify({ profile, userId, subscriptionTier })
+    }, { timeoutMs: 120000, retries: 1 })
     .then(data => {
-      if (data.profection) setRapidActivationsData(data);
+      if (!data.profection) throw new Error("Resposta inválida.");
+      setRapidActivationsData(data);
+      setPersisted(cacheKey, data, endOfToday());
     })
-    .catch(err => console.error("Erro Ativações Rápidas:", err))
-    .finally(() => setIsFetchingRapidActivations(false));
+    .catch(err => {
+      console.error("Erro Ativações Rápidas:", err);
+      if (!cached) setRapidError(true);
+    })
+    .finally(() => {
+      stopProgress();
+      setIsFetchingRapidActivations(false);
+    });
   };
 
   const handleOpenTransits = (targetTab?: TransitPanelTab) => {
@@ -2397,15 +2516,22 @@ export default function AstrologyMandala({
           isOpen={isTransitsModalOpen}
           isLoading={isFetchingTransits}
           transits={transits}
+          transitsError={transitsError}
+          transitsProgress={transitsProgress}
           restructuringCycles={restructuringCycles}
           dashaText={dashaText}
           isLoadingDashas={isFetchingDashas}
+          dashasError={dashasError}
+          dashasProgress={dashasProgress}
           onRefresh={fetchTransits}
           onRefreshDashas={fetchDashas}
+          onRefreshPortal={() => { fetchProfection(); fetchRapidActivations(); }}
           profile={profile}
           userId={userProfile?.id ?? null}
           age={portalAge}
           profectionData={profectionData}
+          profectionError={profectionError || rapidError}
+          portalProgress={profectionProgress ?? rapidProgress}
           rapidActivationsData={rapidActivationsData}
           isFetchingProfection={isFetchingProfection}
           isFetchingRapidActivations={isFetchingRapidActivations}

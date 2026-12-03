@@ -2,6 +2,8 @@ import React from "react";
 import { Loader2, ArrowRight, Trophy, ScrollText, Lock, Download } from "lucide-react";
 import { downloadReadingDocument, ExportDocumentKey } from "../lib/docxExport";
 import { cachedFetch } from "../lib/memoCache";
+import { getPersisted, setPersisted } from "../lib/persistentCache";
+import { fetchJson } from "../lib/fetchJson";
 
 type ItemStatus = "pending" | "in_progress" | "completed";
 
@@ -94,27 +96,35 @@ const EvolutionDashboard: React.FC<EvolutionDashboardProps> = ({ userId, userNam
   const [timelineExpanded, setTimelineExpanded] = React.useState(false);
   const [badgesExpanded, setBadgesExpanded] = React.useState(false);
 
+  const dataRef = React.useRef<ProgressData | null>(null);
+  React.useEffect(() => { dataRef.current = data; }, [data]);
+
   const fetchProgress = React.useCallback(async () => {
     if (!userId) {
       setLoading(false);
       return;
     }
     setError(null);
+    const persisted = getPersisted<ProgressData>(`progress:${userId}`);
+    if (persisted) {
+      setData(persisted.data);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
-      const { data: cached, promise } = cachedFetch<ProgressData>(`user-progress:${userId}`, async () => {
-        const res = await fetch(`/api/user-progress?userId=${userId}`);
-        if (!res.ok) throw new Error("Falha ao buscar progresso.");
-        return res.json();
-      });
+      const { data: cached, promise } = cachedFetch<ProgressData>(`user-progress:${userId}`, () =>
+        fetchJson<ProgressData>(`/api/user-progress?userId=${userId}`, undefined, { timeoutMs: 30000, retries: 1 })
+      );
       if (cached) {
         setData(cached);
         setLoading(false);
-      } else {
-        setLoading(true);
       }
-      setData(await promise);
+      const fresh = await promise;
+      setData(fresh);
+      setPersisted(`progress:${userId}`, fresh);
     } catch (err: any) {
-      if (!data) setError("Não foi possível carregar sua evolução.");
+      if (!persisted && !dataRef.current) setError("Não foi possível carregar sua evolução.");
       console.error("[EvolutionDashboard]", err);
     } finally {
       setLoading(false);

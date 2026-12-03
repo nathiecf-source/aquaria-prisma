@@ -59,6 +59,7 @@ import { calculateRestructuringCycles } from "./src/server/restructuringCyclesEn
 import { analyzeSolarReturnChart, calculateSolarReturnChart, findExactSolarReturnInstant, getActiveSolarReturnYear, getSolarReturnCycles } from "./src/server/solarReturnEngine";
 import { createDashaSignature, createPortalSignature, createTransitSignature, CycleNoticeTab } from "./src/server/cycleNotice";
 import { calculateDailySky } from "./src/server/dailySkyEngine";
+import { notifyDiscordSale, resolveSubscriber, formatSaleAmount, formatPlanLabel } from "./src/server/discord";
 import { splitDynamicsCombinations } from "./src/lib/dynamicsFilter";
 
 const cleanEnvVar = (val: any): string | undefined => {
@@ -101,7 +102,14 @@ function getSupabaseAdmin(): any {
   }
 }
 
+// Cache em memória (60s) — evita uma query no banco a cada requireFeatureAccess.
+let systemSettingsCache: { data: any; ts: number } | null = null;
+const SYSTEM_SETTINGS_TTL_MS = 60_000;
+
 async function getSystemSettings(supabase: any): Promise<{ chat_active: boolean; checkout_active: boolean; banner_active: boolean; banner_text: string; chamado_active: boolean; chamado_expires_at: string | null; chamado_features: string[]; chamado_banner_text: string; chamado_chat_free_quota: number }> {
+  if (systemSettingsCache && Date.now() - systemSettingsCache.ts < SYSTEM_SETTINGS_TTL_MS) {
+    return systemSettingsCache.data;
+  }
   try {
     const { data, error } = await supabase
       .from("system_settings")
@@ -124,7 +132,7 @@ async function getSystemSettings(supabase: any): Promise<{ chat_active: boolean;
     const expiresAt = map["chamado_expires_at"];
     const freeQuota = map["chamado_chat_free_quota"];
 
-    return {
+    const settings = {
       chat_active: map["chat_active"] !== false,
       checkout_active: map["checkout_active"] !== false,
       banner_active: map["banner_active"] === true,
@@ -135,6 +143,8 @@ async function getSystemSettings(supabase: any): Promise<{ chat_active: boolean;
       chamado_banner_text: typeof chamadoBannerText === "string" ? chamadoBannerText : "",
       chamado_chat_free_quota: typeof freeQuota === "number" && !isNaN(freeQuota) ? Math.max(1, Math.min(5, freeQuota)) : 3,
     };
+    systemSettingsCache = { data: settings, ts: Date.now() };
+    return settings;
   } catch (err) {
     console.warn("[SystemSettings] Erro inesperado:", err);
     return { chat_active: true, checkout_active: true, banner_active: false, banner_text: "", chamado_active: false, chamado_expires_at: null, chamado_features: [], chamado_banner_text: "", chamado_chat_free_quota: 3 };
@@ -2174,16 +2184,18 @@ async function createApp(): Promise<express.Application> {
         });
       }
 
-      const profectionData = await calculateProfectionLord(profile, referenceDate, { allowSolarReturnFetch: true });
-      const reading = await generateProfectionLordReading(profile, profectionData);
-
-      await saveReading(userId, readingId, "profection", {
-        profection: profectionData,
-        reading,
-        generatedAt: referenceDate.toISOString()
+      const generated = await dedupeRead(`profection:${userId}:${readingId}`, async () => {
+        const profectionData = await calculateProfectionLord(profile, referenceDate, { allowSolarReturnFetch: true });
+        const reading = await generateProfectionLordReading(profile, profectionData);
+        await saveReading(userId, readingId, "profection", {
+          profection: profectionData,
+          reading,
+          generatedAt: referenceDate.toISOString()
+        });
+        return { profectionData, reading };
       });
 
-      return res.json({ profection: profectionData, reading, cached: false });
+      return res.json({ profection: generated.profectionData, reading: generated.reading, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar Senhor do Ano:", err);
       return res.status(500).json({
@@ -2304,22 +2316,25 @@ async function createApp(): Promise<express.Application> {
         });
       }
 
-      const profectionData = await calculateProfectionLord(profile, referenceDate, { allowSolarReturnFetch: true });
-      const activations = await calculateRapidActivations(profile, profectionData, referenceDate);
+      const generated = await dedupeRead(`rapid:${userId}:${readingId}`, async () => {
+        const profectionData = await calculateProfectionLord(profile, referenceDate, { allowSolarReturnFetch: true });
+        const activations = await calculateRapidActivations(profile, profectionData, referenceDate);
 
-      let reading = "";
-      if (activations.length > 0) {
-        reading = await generateRapidActivationsReading(profile, profectionData, activations);
-      }
+        let reading = "";
+        if (activations.length > 0) {
+          reading = await generateRapidActivationsReading(profile, profectionData, activations);
+        }
 
-      await saveReading(userId, readingId, "rapid-activations", {
-        profection: profectionData,
-        activations,
-        reading,
-        generatedAt: referenceDate.toISOString()
+        await saveReading(userId, readingId, "rapid-activations", {
+          profection: profectionData,
+          activations,
+          reading,
+          generatedAt: referenceDate.toISOString()
+        });
+        return { profectionData, activations, reading };
       });
 
-      return res.json({ profection: profectionData, activations, reading, cached: false });
+      return res.json({ profection: generated.profectionData, activations: generated.activations, reading: generated.reading, cached: false });
     } catch (err: any) {
       console.error("Erro ao gerar Ativações Rápidas:", err);
       return res.status(500).json({
@@ -2375,13 +2390,15 @@ async function createApp(): Promise<express.Application> {
         });
       }
 
-      const reading = await generateDashaReading(profile);
-
-      await saveReading(userId, readingId, "dasha", {
-        reading,
-        triad: { maha: vedicTiming.mahadasha, antar: vedicTiming.antardasha, pratyan: vedicTiming.pratyantardasha },
-        generatedAt: referenceDate.toISOString()
-      }, expiresAt);
+      const reading = await dedupeRead(`dasha:${userId}:${readingId}`, async () => {
+        const generated = await generateDashaReading(profile);
+        await saveReading(userId, readingId, "dasha", {
+          reading: generated,
+          triad: { maha: vedicTiming.mahadasha, antar: vedicTiming.antardasha, pratyan: vedicTiming.pratyantardasha },
+          generatedAt: referenceDate.toISOString()
+        }, expiresAt);
+        return generated;
+      });
 
       return res.json({
         reading,
@@ -3603,6 +3620,13 @@ async function createApp(): Promise<express.Application> {
 
           await grantAccess(supabase, tx.user_id, tx.plan_id);
           await incrementCouponUses(supabase, tx.coupon_code);
+          await notifyDiscordSale({
+            kind: "new",
+            subscriber: await resolveSubscriber(supabase, tx.user_id),
+            plan: formatPlanLabel(tx.plan_id),
+            amount: formatSaleAmount(Number(tx.amount ?? amount), "BRL", true),
+            store: "Web",
+          });
           return res.status(200).send("OK");
         }
 
@@ -3671,6 +3695,13 @@ async function createApp(): Promise<express.Application> {
 
         await grantAccess(supabase, userId, "monthly");
         console.log("[InfinitePay Webhook] Acesso mensal concedido:", userId, customerEmail);
+        await notifyDiscordSale({
+          kind: "new",
+          subscriber: await resolveSubscriber(supabase, userId),
+          plan: formatPlanLabel("monthly"),
+          amount: formatSaleAmount(Number(amount), "BRL", true),
+          store: "Web",
+        });
         return res.status(200).send("OK");
       }
 
@@ -3703,6 +3734,27 @@ async function createApp(): Promise<express.Application> {
 
       const type = String(event.type || "");
       const userId = String(event.app_user_id || "");
+      const environment = String(event.environment || "");
+      const storeMap: Record<string, string> = {
+        APP_STORE: "App Store",
+        PLAY_STORE: "Google Play",
+        STRIPE: "Web",
+        RC_BILLING: "Web",
+        WEB: "Web",
+        PROMOTIONAL: "Web",
+      };
+      const notifySale = async (kind: "new" | "renewal" | "revoke") => {
+        if (environment !== "PRODUCTION") return;
+        const store = storeMap[String(event.store || "")] || String(event.store || "Web");
+        const priceValue = event.price_in_purchased_currency ?? event.price;
+        await notifyDiscordSale({
+          kind,
+          subscriber: await resolveSubscriber(supabase, userId),
+          plan: formatPlanLabel(event.product_id),
+          amount: formatSaleAmount(Number(priceValue), String(event.currency || "BRL"), false),
+          store,
+        });
+      };
       if (!userId || userId.startsWith("$RCAnonymousID")) {
         return res.status(200).send("OK");
       }
@@ -3741,6 +3793,7 @@ async function createApp(): Promise<express.Application> {
           return res.status(500).send("Server Error");
         }
         console.log("[RevenueCat Webhook] Acesso iOS concedido:", { userId, type });
+        await notifySale(type === "INITIAL_PURCHASE" || type === "NON_RENEWING_PURCHASE" ? "new" : "renewal");
       } else if (REVOKE_EVENTS.has(type)) {
         const { error } = await supabase
           .from("profiles")
@@ -3755,6 +3808,7 @@ async function createApp(): Promise<express.Application> {
           return res.status(500).send("Server Error");
         }
         console.log("[RevenueCat Webhook] Acesso iOS revogado:", { userId, type });
+        await notifySale("revoke");
       }
 
       return res.status(200).send("OK");
